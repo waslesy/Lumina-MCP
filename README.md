@@ -1,73 +1,130 @@
-# 🏛️ Lumina-MCP - AI 生图聚合中枢
+# Lumina MCP 2.0
 
-Lumina-MCP 是一个专为“小白”设计的本地化 AI 生图聚合管理与 MCP（Model Context Protocol）桥接工具。
+Lumina MCP 是一个本地运行的 AI 图片渠道管理与 MCP 网关。2.0 版本使用 **Go** 重构为单进程服务：渠道配置在网页中维护，AI 客户端通过 MCP 调用已配置的图片模型。
 
-诞生的初衷是为了解决市面上许多优秀的 AI 客户端（如 Claude Desktop、Cursor 以及 Kelivo 等）**缺乏原生画图接口**，或者**无法直接兼容部分非标准 API 渠道**（如 Gitee AI、火山方舟等）的问题。通过 Lumina-MCP，你可以轻松将各大平台的生图能力统一聚合，并无缝接入到你的日常 AI 助手之中。
+本版本刻意收缩产品边界：不再提供画廊、历史图片存储、手动生图页或渠道连通性测试页。
 
----
+## 为什么改用 Go
 
-## ✨ 核心特性
+- 单个常驻进程，同时提供管理 API、静态页面与 MCP Streamable HTTP。
+- 原生并发与较低运行开销，Windows 下可编译成单个 `.exe`。
+- 使用官方 Go MCP SDK，采用当前推荐的 Streamable HTTP 传输。
+- 前端改为本地静态资源，不依赖 Tailwind、Alpine 或任何 CDN。
 
-* 🎉 **真正的一键启动**：专为小白打造，无需配置复杂的运行环境，只需双击 `start_lumina.bat` 即可一键启动 MCP 服务与 Web 可视化面板。
-* ⚙️ **告别代码硬编码**：再也不用把 API Base URL 和 Secret Key 写死在代码里了！Lumina-MCP 提供了一个极简的 WebUI，你可以在网页上轻松管理渠道配置，渠道状态和生成的图片一目了然。
-* 🔌 **极佳的渠道兼容性**：**全面兼容一切支持 OpenAI 生图格式的 API 渠道**。同时，默认对 `Gitee AI` 和 `火山引擎 (Volcengine)` 等难以直接接入的非标准渠道进行了深度适配。
-* ☁️ **智能模型管理**：支持一键从云端自动拉取并更新各大渠道支持的模型列表，同时也支持手动输入自定义添加模型。
-* 🩺 **可视化连通性测试**：在渠道管理中，支持自定义选择特定模型进行 API 连通性测活，随时掌控服务状态。
+## 快速开始
 
----
+需要 Go 1.25 或更高版本。
 
-## ⚠️ 重要注意事项 (必读)
+双击 `start_lumina.bat`，或在项目目录执行：
 
-* **🪟 仅限 Windows 本地运行**：本项目目前专为 Windows 系统适配，主要通过本地脚本运行。**暂时不能、也不建议在云端服务器上部署使用**。
-* **⏳ 临时图床警告**：网页端画廊中缓存的图片，使用的是各个渠道返回的默认临时图床链接。部分平台（如火山引擎、Gitee 等）的临时链接**只有大约 1 天的有效期**。请务必及时点击下载保存你喜欢的图片，一旦链接失效，图片将无法正常显示，后果自负！
+```powershell
+go run .
+```
 
----
+服务默认提供三个主要入口：
 
-## 👨‍⚕️ 开发者的话
+- 管理页面：<http://127.0.0.1:26212/>
+- OpenAI API：<http://127.0.0.1:26212/v1>
+- MCP 后端：<http://127.0.0.1:26212/mcp>
 
-作为一名医学生，平时的专业课业和见习任务占用了我绝大部分的精力。我并没有太多的额外时间去持续高频地更新、重构或完善这个仓库。
+首次启动前请复制 `.env.example` 为 `.env`，并修改其中的管理密钥。Windows 一键启动脚本会在 `.env` 不存在时自动完成复制。
 
-本项目旨在提供一个开箱即用、能解决痛点的 MVP（最小可行性产品），代码和逻辑可能存在一些 Bug 或不够优雅的地方，希望大家能够多多包涵与见谅。
+## MCP 客户端配置
 
----
+服务器地址：
 
-## 🚀 快速开始
+```text
+http://127.0.0.1:26212/mcp
+```
 
-### 1. 一键启动
-解压项目后，直接双击运行根目录下的 `start_lumina.bat` 文件。脚本会自动处理依赖，并启动服务。
+为 MCP 客户端添加请求头：
 
-### 2. Web 面板配置
-打开浏览器访问 `http://localhost:8000`。
-* **默认登录密码**：`lumina-mcp-key` *(注意：当前版本不支持在面板修改密码，请直接使用此默认密钥)*
-* 登录后，请前往“渠道”页面，点击“添加新渠道”，填入你的 API URL 和 Key，点击“从云端拉取模型”即可完成配置。
+```text
+Authorization: Bearer <你的 LUMINA_MCP_KEY>
+```
 
-### 3. MCP 客户端接入指南
-要在你的 AI 客户端中调用 Lumina-MCP 生图，请配置 MCP 连接地址为：`http://localhost:8001/sse`。
+服务公开一个 `generate_image` 工具，参数包括 `prompt`、必填的 `model`，以及可选的 `provider_id` 和 `size`。调用 MCP 时还必须在 HTTP 请求头提供 `Authorization: Bearer <你的 LUMINA_MCP_KEY>`；Bearer 密钥不会作为工具参数传给模型。服务会自动选择已启用且匹配该模型的渠道。
 
-**🔐 极其重要：必须添加自定义鉴权请求头**
-为了防止未经授权的调用，你在配置 MCP 客户端时，**必须**添加以下自定义 HTTP 请求头（Headers），否则 AI 将会报错提示鉴权失败：
-* **请求头名称 (Header Name)**: `Authorization`
-* **请求头值 (Header Value)**: `Bearer lumina-mcp-key`
+## 可用渠道
 
----
+- 国内平台：Gitee AI、火山方舟、百度千帆、阿里云百炼、腾讯混元 TokenHub、硅基流动。
+- 国际平台：OpenAI、xAI、Google Gemini、OpenRouter、Together AI、Stability AI。
+- 模型托管平台：Replicate、fal.ai。
+- 动漫图片平台：NovelAI。
+- 创意生成平台：Pollinations。
+- API 网关：New API（自建/公益/中转）。
 
-## 🎨 界面展示
+<p style="color: #7b8191">提示：New API 除自建外，非官方渠道，随时可能关站，建议尽快用掉账户上的余额以保护自己财产。</p>
 
-**1. 极简的登录与鉴权面板**
-![登录界面](Screenshots/login.png)
+### Pollinations 两种接口
 
-**2. 渠道管理面板** (告别硬编码，支持一键测活与云端拉取模型)
-![渠道管理](Screenshots/providers.png)
+- 渠道 `Pollinations`：新版 Key 接口，使用 `https://gen.pollinations.ai/v1` 的 OpenAI 兼容生图协议。
+- MCP 工具 `pollinations_pip_get_generate_image`：旧版 `PIP-GET` 协议，使用 `GET /prompt/{url_encoded_prompt}`；不依赖渠道配置，当前仅使用接口公开的 `sana` 默认模型。返回原始图片二进制经 Lumina 临时媒体缓存后的链接；旧接口属于 best-effort 兼容层，不承诺模型或尺寸长期稳定。
 
-**3. Web 端创作控制台** (用于手动测试提示词与参数)
-![创作页面](Screenshots/generate.png)
+渠道页支持手动维护模型，也支持加载上游模型列表或项目内置的官方图片模型目录。服务不会按模型名称自动删减结果；用户通过搜索框选择真正需要的模型，只有选中的模型才会保存。API Key 只保存在本地 SQLite 数据库 `lumina.db` 中，读取渠道列表时不会返回 Key。
 
-**4. 灵感画廊** (统一管理所有渠道生成的历史图片，请注意及时下载)
-![画廊展示](Screenshots/index.png)
+不同平台的请求协议由服务端分别适配，包括 Bearer、Google API Key、fal Key、JSON、multipart、异步任务轮询以及 Base64/ZIP 图片响应。上游返回 Base64、原始图片或 ZIP 时，Lumina 会先将图片写入进程内的临时媒体缓存，再向 MCP 和默认 OpenAI `url` 响应返回短期 HTTP 链接；图片数据不会直接进入 MCP 内容。临时链接默认有效 1 小时，缓存上限为 128 MB，超过上限时自动淘汰最早的图片，服务重启后链接立即失效。
 
-**5. AI 客户端无缝调用体验** (图为在电脑客户端 Kelivo 上的实际交互效果)
-![Kelivo客户端效果](Screenshots/Kelivo.png)
+NovelAI 的公开资料没有提供稳定的 HTTP API 合约，当前适配基于其图片生成端点，平台升级后可能需要同步调整。
 
----
+## OpenAI API 兼容
 
-**享受你的 AI 创作之旅吧！✨**
+OpenAI 兼容客户端使用以下配置：
+
+```text
+Base URL: http://127.0.0.1:26212/v1
+API Key:  <你的 LUMINA_MCP_KEY>
+```
+
+当前提供与图片生成相关的 OpenAI 接口：
+
+- `GET /v1/models`：列出所有已启用渠道中由用户选择的模型。
+- `GET /v1/models/{model}`：读取单个模型。
+- `POST /v1/images/generations`：按 `model` 将图片生成请求路由到对应渠道。
+
+默认的 `response_format=url` 始终返回可直接访问的 HTTP 链接。只有调用方明确请求 `response_format=b64_json` 时，兼容接口才会在 JSON 响应中返回 Base64；MCP 工具不会采用这种格式。
+
+先查询已启用模型，使用返回的完整 `channel/model` ID：
+
+```bash
+curl http://127.0.0.1:26212/v1/models \
+  -H "Authorization: Bearer <你的 LUMINA_MCP_KEY>"
+```
+
+例如渠道名称为 `OpenAI` 且模型为 `Qwen-Image` 时，返回 `OpenAI/Qwen-Image`；应始终使用实际返回的完整 ID：
+
+```bash
+curl http://127.0.0.1:26212/v1/images/generations \
+  -H "Authorization: Bearer <你的 LUMINA_MCP_KEY>" \
+  -H "Content-Type: application/json" \
+  -d '{"model":"<model-id-from-v1-models>","prompt":"月光下的未来城市","size":"1024x1024"}'
+```
+
+该兼容层面向图片模型，不提供 `/v1/chat/completions` 等文本聊天接口。
+
+## 配置文件
+
+本地配置统一放在项目根目录的 `.env`：
+
+```dotenv
+LUMINA_ADDR=127.0.0.1:26212
+LUMINA_MCP_KEY=请替换为自己的长随机密钥
+LUMINA_DB=lumina.db
+```
+
+`.env` 已被 Git 忽略，不应提交；可提交的配置模板是 `.env.example`。进程环境变量的优先级高于 `.env`，部署时也可以通过 `LUMINA_ENV_FILE` 指定其他配置文件路径。
+
+| 变量 | 默认值 | 作用 |
+| --- | --- | --- |
+| `LUMINA_ADDR` | `127.0.0.1:26212` | 服务监听地址；默认只允许本机访问。 |
+| `LUMINA_MCP_KEY` | `lumina-mcp-key` | 管理页面与 MCP 共用的 Bearer 密钥。 |
+| `LUMINA_DB` | `lumina.db` | SQLite 数据库路径。 |
+| `LUMINA_ENV_FILE` | `.env` | 要读取的配置文件路径。 |
+
+## 构建单文件程序
+
+```powershell
+go build -o lumina.exe .
+```
+
+生成的 `lumina.exe` 可在安装了所需根证书的 Windows 机器上直接运行，无需 Python 环境。

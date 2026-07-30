@@ -1,356 +1,177 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="zh-CN">
 <head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Lumina Admin - 渠道管理</title>
-    <script src="https://cdn.tailwindcss.com"></script>
-    <script defer src="https://cdn.jsdelivr.net/npm/alpinejs@3.x.x/dist/cdn.min.js"></script>
-    <script src="/static/js/api.js"></script>
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
-    <script>
-        if (!localStorage.getItem('lumina_master_key')) window.location.replace('login.html');
-        tailwind.config = {
-            theme: {
-                extend: {
-                    fontFamily: { sans: ['Inter', 'sans-serif'] }
-                }
-            }
-        }
-    </script>
-    <style>
-        [x-cloak] { display: none !important; }
-        .glass { background: rgba(255, 255, 255, 0.8); backdrop-filter: blur(12px); }
-        .custom-scroll::-webkit-scrollbar { width: 4px; }
-        .custom-scroll::-webkit-scrollbar-thumb { background: #e2e8f0; border-radius: 10px; }
-    </style>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Lumina · 渠道管理</title>
+  <link rel="stylesheet" href="/static/css/app.css">
 </head>
-<body class="bg-slate-50 text-slate-800 min-h-screen relative overflow-x-hidden selection:bg-purple-200 selection:text-purple-900">
+<body>
+  <main class="shell">
+    <header class="topbar">
+      <div class="brand">Lumina <small>IMAGE CHANNEL CONTROL</small></div>
+      <button id="logout" class="btn btn-muted">退出登录</button>
+    </header>
+    <section class="toolbar">
+      <div class="heading">
+        <h1>渠道管理</h1>
+        <p>维护图片模型渠道，供 OpenAI API 与 MCP 统一调用。</p>
+      </div>
+      <button id="add-provider" class="btn btn-primary">＋ 添加渠道</button>
+    </section>
+    <section class="mcp-connect" aria-labelledby="mcp-connect-title">
+      <div class="mcp-connect-intro">
+        <div class="mcp-logo" aria-hidden="true">
+          <svg fill="currentColor" fill-rule="evenodd" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg">
+            <path d="M15.688 2.343a2.588 2.588 0 00-3.61 0l-9.626 9.44a.863.863 0 01-1.203 0 .823.823 0 010-1.18l9.626-9.44a4.313 4.313 0 016.016 0 4.116 4.116 0 011.204 3.54 4.3 4.3 0 013.609 1.18l.05.05a4.115 4.115 0 010 5.9l-8.706 8.537a.274.274 0 000 .393l1.788 1.754a.823.823 0 010 1.18.863.863 0 01-1.203 0l-1.788-1.753a1.92 1.92 0 010-2.754l8.706-8.538a2.47 2.47 0 000-3.54l-.05-.049a2.588 2.588 0 00-3.607-.003l-7.172 7.034-.002.002-.098.097a.863.863 0 01-1.204 0 .823.823 0 010-1.18l7.273-7.133a2.47 2.47 0 00-.003-3.537z"></path>
+            <path d="M14.485 4.703a.823.823 0 000-1.18.863.863 0 00-1.204 0l-7.119 6.982a4.115 4.115 0 000 5.9 4.314 4.314 0 006.016 0l7.12-6.982a.823.823 0 000-1.18.863.863 0 00-1.204 0l-7.119 6.982a2.588 2.588 0 01-3.61 0 2.47 2.47 0 010-3.54l7.12-6.982z"></path>
+          </svg>
+        </div>
+        <div>
+          <div class="mcp-title-line">
+            <h2 id="mcp-connect-title">MCP 连接</h2>
+            <span class="transport-badge">Streamable HTTP</span>
+          </div>
+          <p>在支持远程 MCP 的客户端中添加以下地址，并配置相同认证请求头。</p>
+        </div>
+      </div>
+      <div class="mcp-connect-values">
+        <div class="connection-item">
+          <span class="connection-label">服务器地址</span>
+          <div class="connection-value">
+            <code id="mcp-url"></code>
+            <button class="copy-button" type="button" data-copy="url" aria-label="复制服务器地址">复制</button>
+          </div>
+        </div>
+        <div class="connection-item">
+          <span class="connection-label">认证请求头</span>
+          <div class="connection-value">
+            <code id="mcp-auth"></code>
+            <button id="toggle-mcp-auth" class="copy-button" type="button" aria-label="显示认证请求头">显示</button>
+            <button class="copy-button" type="button" data-copy="auth" aria-label="复制认证请求头">复制</button>
+          </div>
+        </div>
+      </div>
+    </section>
+    <section id="providers" class="grid"></section>
+  </main>
 
-    <div class="fixed inset-0 pointer-events-none -z-10 bg-gradient-to-br from-slate-50 to-slate-100"></div>
-
-    <nav class="bg-white/80 backdrop-blur border-b border-slate-100 sticky top-0 z-40">
-        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-            <div class="flex justify-between h-16 items-center">
-                <a href="index.html" class="flex items-center gap-2 group shrink-0">
-                    <div class="w-8 h-8 rounded-lg bg-gradient-to-br from-purple-600 to-blue-600 flex items-center justify-center text-white shadow-lg shadow-purple-500/20">
-                        <svg class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z"/></svg>
-                    </div>
-                    <span class="font-bold text-xl tracking-tight text-blue-600">Lumina</span>
-                </a>
-                <div class="absolute left-1/2 transform -translate-x-1/2 flex items-center space-x-1 bg-slate-50/50 p-1 rounded-2xl">
-                    <a href="index.html" class="px-5 py-2 rounded-xl text-sm font-semibold text-slate-600 hover:text-purple-700 transition">画廊</a>
-                    <a href="generate.html" class="px-5 py-2 rounded-xl text-sm font-semibold text-slate-600 hover:text-purple-700 transition">创作</a>
-                    <a href="providers.html" class="px-5 py-2 rounded-xl text-sm font-semibold bg-purple-50 text-purple-700 shadow-sm shadow-purple-100/50">渠道</a>
-                </div>
-                <div class="w-10"></div>
+  <div id="modal" class="modal-backdrop hidden">
+    <section class="modal">
+      <header class="modal-head">
+        <h2 id="modal-title">添加渠道</h2>
+        <button id="close-modal" class="icon-btn close-button" aria-label="关闭">×</button>
+      </header>
+      <div class="modal-body">
+        <div class="form-grid">
+          <div class="field">
+            <label for="name">显示名称</label>
+            <input id="name" placeholder="例如：Gitee AI">
+          </div>
+          <div class="field">
+            <label id="type-label" for="type-trigger">渠道类型</label>
+            <div id="provider-picker" class="provider-picker">
+              <button id="type-trigger" class="provider-picker-trigger" type="button" aria-haspopup="listbox" aria-expanded="false" aria-labelledby="type-label type-selected-label">
+                <span class="provider-picker-selected">
+                  <span id="type-selected-logo" class="provider-picker-logo" aria-hidden="true"></span>
+                  <span id="type-selected-label">Gitee AI</span>
+                </span>
+                <svg class="provider-picker-chevron" viewBox="0 0 20 20" aria-hidden="true"><path d="m5.5 7.5 4.5 4.5 4.5-4.5" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8"/></svg>
+              </button>
+              <div id="type-menu" class="provider-picker-menu hidden" role="listbox" aria-labelledby="type-label"></div>
+              <select id="type" class="visually-hidden" tabindex="-1" aria-hidden="true">
+              <option value="gitee">Gitee AI</option>
+              <option value="volcengine">火山方舟</option>
+              <option value="qianfan">百度千帆</option>
+              <option value="aliyun">阿里云百炼</option>
+              <option value="hunyuan">腾讯混元</option>
+              <option value="siliconflow">硅基流动</option>
+              <option value="openai">OpenAI（官方/兼容）</option>
+              <option value="xai">xAI</option>
+              <option value="gemini">Google Gemini</option>
+              <option value="openrouter">OpenRouter</option>
+              <option value="together">Together AI</option>
+              <option value="stability">Stability AI</option>
+              <option value="replicate">Replicate</option>
+              <option value="fal">fal.ai</option>
+              <option value="novelai">NovelAI</option>
+              <option value="pollinations">Pollinations</option>
+	              <option value="newapi">New API（自建/公益/中转）</option>
+              </select>
             </div>
-        </div>
-    </nav>
-
-    <main class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-10" x-data="providerManager()">
-        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-10">
-            <div>
-                <h1 class="text-3xl font-extrabold text-slate-900 tracking-tight">渠道管理</h1>
-                <p class="text-slate-500 mt-1">管理 API 供应商并自动拉取模型列表</p>
+          </div>
+          <div class="field full">
+            <label for="url">Base URL</label>
+            <input id="url" spellcheck="false">
+            <p id="newapi-base-url-hint" class="hint hidden">请自行复制相关渠道商的 API Base URL。</p>
+          </div>
+          <div class="field full">
+            <label for="api-key">API Key</label>
+            <input id="api-key" type="password" spellcheck="false">
+            <p class="hint">API Key 可留空；编辑已有渠道时留空会保留原 Key。</p>
+          </div>
+          <div class="field full">
+            <label for="test-model">测试模型</label>
+            <div class="model-test">
+              <p class="hint" style="margin-top:0">直接用当前 Base URL、渠道类型、API Key 和模型 ID 请求上游；不会保存配置，也不会校验模型是否已加入渠道。</p>
+              <div class="inline test-model-controls">
+                <input id="test-model" placeholder="输入要测试的模型 ID" spellcheck="false">
+                <button id="test-model-button" class="btn btn-tonal" type="button">测试模型</button>
+              </div>
+              <div id="test-output" class="test-output hidden" aria-live="polite">
+                <div class="test-output-head">
+                  <strong id="test-output-title">测试结果</strong>
+                  <button id="copy-test-output" class="copy-button" type="button">复制</button>
+                </div>
+                <pre id="test-output-content"></pre>
+              </div>
             </div>
-            <button @click="openModal()" class="bg-slate-900 text-white px-5 py-2.5 rounded-xl hover:bg-slate-800 transition shadow-xl shadow-slate-900/10 text-sm font-bold flex items-center gap-2 active:scale-95">
-                <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4"/></svg> 添加新渠道
-            </button>
-        </div>
+          </div>
+          <div class="field full">
+            <label class="switch-label">
+              <input id="active" type="checkbox">
+              <span>启用这个渠道</span>
+            </label>
+          </div>
+          <div class="field full">
+            <label>模型</label>
+            <div class="model-editor">
+              <div class="model-section-head">
+                <span>已选择</span>
+                <span id="selected-count" class="count-badge">0</span>
+              </div>
+              <div id="model-list" class="model-list"></div>
+              <p class="hint">用户别名（可选）<br>留空时使用真实 model_id</p>
 
-        <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-8">
-            <template x-for="p in providers" :key="p.id">
-                <div class="bg-white rounded-2xl p-7 shadow-sm border border-slate-100 hover:shadow-xl hover:-translate-y-1 transition-all duration-300 group relative overflow-hidden">
-                    <div class="absolute top-0 right-0 -mr-16 -mt-16 w-32 h-32 bg-slate-50 rounded-full opacity-50 group-hover:bg-purple-50 transition-colors"></div>
-                    
-                    <div class="flex justify-between items-start mb-6 relative">
-                        <div>
-                            <h3 class="font-bold text-slate-900 text-xl" x-text="p.name"></h3>
-                            <div class="flex gap-2 mt-2">
-                                <span class="text-[10px] uppercase font-black tracking-widest bg-slate-100 text-slate-400 px-2 py-1 rounded-md" x-text="p.provider_type"></span>
-                                <span class="text-[10px] font-bold px-2 py-1 rounded-md" :class="p.is_active ? 'bg-green-100 text-green-700' : 'bg-red-100 text-red-700'" x-text="p.is_active ? '已启用' : '已停用'"></span>
-                            </div>
-                        </div>
-                        <div class="flex gap-1">
-                            <button @click="openModal(p)" class="p-2 text-slate-300 hover:text-purple-600 hover:bg-purple-50 rounded-lg transition"><svg class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15.232 5.232l3.536 3.536m-2.036-5.036a2.5 2.5 0 113.536 3.536L6.5 21.036H3v-3.572L16.732 3.732z"/></svg></button>
-                            <button @click="deleteProvider(p.id)" class="p-2 text-slate-300 hover:text-red-600 hover:bg-red-50 rounded-lg transition"><svg class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"/></svg></button>
-                        </div>
-                    </div>
+              <div class="model-section-head model-source-head">
+                <span>从上游模型中选择</span>
+                <button id="fetch-models" class="btn btn-tonal" type="button">加载可用模型</button>
+              </div>
+              <div class="search-field">
+                <span class="search-icon" aria-hidden="true">⌕</span>
+                <input id="model-search" type="search" placeholder="搜索模型名称" autocomplete="off" disabled>
+              </div>
+              <p id="model-fetch-status" class="hint">拉取后可按任意模型名称搜索，不再自动过滤。</p>
+              <div id="model-results" class="model-results hidden"></div>
 
-                    <div class="mb-6">
-                        <label class="text-[10px] font-bold text-slate-400 uppercase tracking-widest block mb-3">支持的模型</label>
-                        <div class="flex flex-wrap gap-2 h-20 overflow-y-auto content-start scrollbar-hide">
-                            <template x-for="m in parseModels(p.models)" :key="m">
-                                <span class="px-2.5 py-1 bg-white border border-slate-100 rounded-lg text-xs font-medium text-slate-600 shadow-sm" x-text="m"></span>
-                            </template>
-                            <span x-show="parseModels(p.models).length === 0" class="text-xs text-slate-400 italic">暂无模型数据，请进入编辑拉取</span>
-                        </div>
-                    </div>
-
-                    <button @click="openTestModal(p)" class="w-full py-3 bg-slate-50 border border-slate-100 rounded-xl text-sm font-bold text-slate-600 hover:bg-white hover:border-purple-200 hover:text-purple-600 hover:shadow-lg hover:shadow-purple-500/5 transition-all flex items-center justify-center gap-2 group/btn">
-                        <svg class="w-4 h-4 transition-transform group-hover/btn:rotate-12" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 10V3L4 14h7v7l9-11h-7z"/></svg> 测试连通性
-                    </button>
+              <div class="manual-model">
+                <span class="divider-label">或手动添加</span>
+                <div class="inline">
+                  <input id="new-model" placeholder="输入完整模型 ID">
+                  <button id="add-model" class="btn btn-muted" type="button">添加</button>
                 </div>
-            </template>
-        </div>
-
-        <div x-show="showModal" class="fixed inset-0 z-50 flex items-center justify-center p-4" x-cloak>
-            <div x-transition.opacity class="absolute inset-0 bg-slate-900/60 backdrop-blur-sm" @click="showModal = false"></div>
-            <div x-transition.scale.95 class="bg-white rounded-3xl shadow-2xl w-full max-w-2xl relative z-10 overflow-hidden flex flex-col max-h-[90vh] border border-white/20">
-                <div class="bg-slate-50/80 px-8 py-5 border-b border-slate-100 flex justify-between items-center">
-                    <h3 class="font-bold text-slate-900 text-xl" x-text="isEdit ? '编辑渠道配置' : '添加新渠道'"></h3>
-                    <button @click="showModal = false" class="text-slate-400 hover:text-slate-600 transition"><svg class="w-6 h-6" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/></svg></button>
-                </div>
-                
-                <div class="p-8 space-y-6 overflow-y-auto">
-                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-6">
-                        <div>
-                            <label class="block text-xs font-black text-slate-400 uppercase tracking-widest mb-2 ml-1">渠道显示名称</label>
-                            <input x-model="form.name" type="text" class="w-full bg-slate-50 border border-slate-100 rounded-2xl px-4 py-3 focus:bg-white focus:ring-4 focus:ring-purple-500/5 focus:border-purple-500 outline-none transition-all">
-                        </div>
-                        <div>
-                            <label class="block text-xs font-black text-slate-400 uppercase tracking-widest mb-2 ml-1">后端协议类型</label>
-                            <select x-model="form.provider_type" @change="autoFillUrl()" class="w-full bg-slate-50 border border-slate-100 rounded-2xl px-4 py-3 outline-none appearance-none cursor-pointer transition-all">
-                                <option value="openai">OpenAI Standard</option>
-                                <option value="gitee">Gitee AI</option>
-                                <option value="volcengine">火山方舟</option>
-                            </select>
-                        </div>
-                    </div>
-                    <div>
-                        <label class="block text-xs font-black text-slate-400 uppercase tracking-widest mb-2 ml-1">API Endpoint (Base URL)</label>
-                        <input x-model="form.base_url" type="text" class="w-full bg-slate-50 border border-slate-100 rounded-2xl px-4 py-3 font-mono text-sm outline-none transition-all">
-                    </div>
-                    <div>
-                        <label class="block text-xs font-black text-slate-400 uppercase tracking-widest mb-2 ml-1">Secret API Key</label>
-                        <input x-model="form.api_key" type="password" class="w-full bg-slate-50 border border-slate-100 rounded-2xl px-4 py-3 font-mono text-sm outline-none transition-all">
-                    </div>
-
-                    <div class="bg-slate-50/50 border border-slate-100 rounded-3xl p-6">
-                        <div class="flex justify-between items-center mb-4">
-                            <label class="text-sm font-bold text-slate-700">模型列表管理</label>
-                            
-                            <button @click="isEdit ? fetchModels(form.id) : fetchTempModels()" :disabled="fetchingModels" class="text-xs bg-blue-600 text-white px-4 py-2 rounded-xl hover:bg-blue-700 transition flex items-center gap-2 font-bold shadow-lg shadow-blue-500/20 disabled:opacity-50">
-                                <span x-show="!fetchingModels">☁️ 从云端拉取模型</span>
-                                <span x-show="fetchingModels" class="animate-pulse">正在通信...</span>
-                            </button>
-                        </div>
-                        
-                        <div class="bg-white border border-slate-100 rounded-2xl p-4 mb-4 min-h-[100px] flex flex-wrap gap-2 shadow-inner">
-                            <template x-for="(m, index) in modelList" :key="index">
-                                <span class="inline-flex items-center px-3 py-1.5 rounded-xl text-xs font-bold bg-slate-50 border border-slate-100 text-slate-600 group/tag">
-                                    <span x-text="m"></span>
-                                    <button @click="removeModel(index)" class="ml-2 text-slate-300 hover:text-red-500 transition-colors">×</button>
-                                </span>
-                            </template>
-                            <span x-show="modelList.length === 0" class="text-xs text-slate-300 p-2 italic">未配置模型，点击上方按钮自动获取</span>
-                        </div>
-
-                        <div class="flex gap-2">
-                            <input x-model="newModelId" @keydown.enter.prevent="addModel()" type="text" class="flex-1 bg-white border border-slate-100 rounded-xl px-4 py-2 text-xs outline-none" placeholder="输入模型ID手动添加 (如 flux-1-dev)">
-                            <button @click="addModel()" class="px-4 py-2 bg-slate-900 text-white rounded-xl text-xs font-bold hover:bg-slate-800 transition">添加</button>
-                        </div>
-                    </div>
-                </div>
-
-                <div class="px-8 py-5 bg-slate-50 border-t border-slate-100 flex justify-end gap-3">
-                    <button @click="showModal = false" class="px-6 py-2.5 text-sm font-bold text-slate-500 hover:text-slate-700 transition">放弃更改</button>
-                    <button @click="saveProvider" class="px-8 py-2.5 text-sm font-bold bg-gradient-to-r from-purple-600 to-blue-600 text-white rounded-xl shadow-xl shadow-purple-500/20 hover:opacity-90 transition active:scale-95">保存配置</button>
-                </div>
+              </div>
             </div>
+          </div>
         </div>
-
-        <div x-show="showTestModal" class="fixed inset-0 z-[60] flex items-center justify-center p-4" x-cloak>
-            <div x-transition.opacity class="absolute inset-0 bg-slate-900/60 backdrop-blur-sm" @click="showTestModal = false"></div>
-            <div x-transition.scale.95 class="bg-white rounded-3xl shadow-2xl w-full max-w-md relative z-10 overflow-hidden flex flex-col border border-white/20">
-                <div class="px-6 py-4 border-b border-slate-100 bg-slate-50/80 flex justify-between items-center">
-                    <h3 class="font-bold text-slate-900">🔗 连接测试</h3>
-                    <button @click="showTestModal = false" class="text-slate-400 hover:text-slate-600">×</button>
-                </div>
-                <div class="p-6 space-y-4">
-                    <p class="text-sm text-slate-500">选择一个模型来验证 API Key 和连通性。</p>
-                    <div>
-                        <label class="block text-xs font-black text-slate-400 uppercase tracking-widest mb-2 ml-1">选择测试模型</label>
-                        <select x-model="testModel" class="w-full bg-slate-50 border border-slate-100 rounded-2xl px-4 py-3 outline-none cursor-pointer text-sm font-medium">
-                            <option value="">(默认) 仅检查基础连接</option>
-                            <template x-for="m in testModelList" :key="m">
-                                <option :value="m" x-text="m"></option>
-                            </template>
-                        </select>
-                    </div>
-                    <div x-show="testResult" class="p-3 rounded-xl text-xs font-bold border" 
-                         :class="testResult.includes('✅') ? 'bg-green-50 border-green-100 text-green-700' : 'bg-red-50 border-red-100 text-red-700'">
-                        <span x-text="testResult"></span>
-                    </div>
-                    <button @click="runTest()" :disabled="testing" class="w-full py-3 bg-slate-900 text-white rounded-xl font-bold hover:bg-slate-800 transition disabled:opacity-50">
-                        <span x-show="!testing">开始测试</span>
-                        <span x-show="testing" class="animate-pulse">连接中...</span>
-                    </button>
-                </div>
-            </div>
-        </div>
-
-        <div class="fixed bottom-8 right-8 z-50 pointer-events-none">
-            <div x-show="notification.show" x-transition:enter="transition ease-out duration-300" x-transition:enter-start="opacity-0 translate-y-4" x-transition:enter-end="opacity-100 translate-y-0" class="bg-slate-900 text-white px-6 py-4 rounded-2xl shadow-2xl text-sm font-bold flex items-center gap-3 pointer-events-auto min-w-[240px]" x-cloak>
-                <div class="w-2 h-2 rounded-full bg-purple-400 animate-pulse"></div>
-                <span x-text="notification.message"></span>
-            </div>
-        </div>
-    </main>
-
-    <script>
-        document.addEventListener('alpine:init', () => {
-            Alpine.data('providerManager', () => ({
-                providers: [],
-                loading: true,
-                showModal: false,
-                isEdit: false,
-                fetchingModels: false,
-                newModelId: '',
-                modelList: [],
-                
-                showTestModal: false,
-                testProvider: null,
-                testModel: '',
-                testModelList: [],
-                testResult: '',
-                testing: false,
-
-                form: { name: '', provider_type: 'openai', base_url: '', api_key: '', quota_limit: 100, is_active: true, models: '[]' },
-                notification: { show: false, message: '' },
-                
-                urlMap: {
-                    'gitee': 'https://ai.gitee.com/v1',
-                    'volcengine': 'https://ark.cn-beijing.volces.com/api/v3',
-                    'openai': 'https://api.openai.com/v1'
-                },
-
-                async init() { await this.loadProviders(); },
-                
-                autoFillUrl() {
-                    const type = this.form.provider_type;
-                    if (this.urlMap[type]) {
-                        this.form.base_url = this.urlMap[type];
-                        let defaultName = '';
-                        if (type === 'gitee') defaultName = 'Gitee AI';
-                        else if (type === 'volcengine') defaultName = '火山方舟';
-                        else defaultName = 'OpenAI';
-                        if (!this.form.name) this.form.name = defaultName;
-                    }
-                },
-
-                async loadProviders() {
-                    try { this.providers = await API.get('/api/providers/'); } 
-                    catch (e) { this.notify('加载失败: ' + e.message); } 
-                    finally { this.loading = false; }
-                },
-
-                parseModels(jsonStr) { try { return JSON.parse(jsonStr) || []; } catch { return []; } },
-
-                openModal(p = null) {
-                    this.isEdit = !!p;
-                    this.newModelId = '';
-                    if (p) {
-                        this.form = { ...p };
-                        this.modelList = this.parseModels(p.models);
-                    } else {
-                        // 默认使用标准的 Gitee 配置，比较省心
-                        this.form = { name: 'Gitee AI', provider_type: 'gitee', base_url: 'https://ai.gitee.com/v1', api_key: '', quota_limit: 100, is_active: true, models: '[]' };
-                        this.modelList = [];
-                    }
-                    this.showModal = true;
-                },
-
-                openTestModal(p) {
-                    this.testProvider = p;
-                    this.testModelList = this.parseModels(p.models);
-                    this.testModel = this.testModelList.length > 0 ? this.testModelList[0] : '';
-                    this.testResult = '';
-                    this.showTestModal = true;
-                },
-
-                async runTest() {
-                    if (!this.testProvider) return;
-                    this.testing = true;
-                    this.testResult = '';
-                    try {
-                        const res = await API.post(`/api/providers/${this.testProvider.id}/test`, {
-                            model: this.testModel
-                        });
-                        this.testResult = res.message;
-                    } catch (e) {
-                        this.testResult = '❌ 请求异常';
-                    } finally {
-                        this.testing = false;
-                    }
-                },
-
-                addModel() {
-                    const id = this.newModelId.trim();
-                    if (id && !this.modelList.includes(id)) {
-                        this.modelList.push(id);
-                        this.newModelId = '';
-                    }
-                },
-                removeModel(index) { this.modelList.splice(index, 1); },
-
-                async fetchModels(id) {
-                    if (!id) return;
-                    this.fetchingModels = true;
-                    try {
-                        const res = await API.post(`/api/providers/${id}/refresh_models`);
-                        this.modelList = res.models;
-                        this.notify(res.message);
-                    } catch (e) { this.notify('拉取失败: ' + e.message); } 
-                    finally { this.fetchingModels = false; }
-                },
-
-                async fetchTempModels() {
-                    if (!this.form.base_url || !this.form.api_key) {
-                        this.notify('请先填写 URL 和 Key');
-                        return;
-                    }
-                    this.fetchingModels = true;
-                    try {
-                        const res = await API.post('/api/providers/temp_fetch_models', {
-                            base_url: this.form.base_url,
-                            api_key: this.form.api_key,
-                            provider_type: this.form.provider_type
-                        });
-                        this.modelList = res.models;
-                        this.notify(res.message);
-                    } catch (e) { this.notify('拉取失败: ' + e.message); }
-                    finally { this.fetchingModels = false; }
-                },
-
-                async saveProvider() {
-                    try {
-                        this.form.models = JSON.stringify(this.modelList);
-                        if (this.isEdit) {
-                            await API.put(`/api/providers/${this.form.id}`, this.form);
-                            this.notify('更新成功');
-                        } else {
-                            await API.post('/api/providers/', this.form);
-                            this.notify('创建成功');
-                        }
-                        this.showModal = false;
-                        await this.loadProviders();
-                    } catch (e) { this.notify('保存失败: ' + e.message); }
-                },
-
-                async deleteProvider(id) {
-                    if (!confirm('确定彻底移除该渠道吗？')) return;
-                    try { await API.delete(`/api/providers/${id}`); this.notify('已移除渠道'); await this.loadProviders(); } catch (e) { this.notify('移除失败: ' + e.message); }
-                },
-
-                notify(msg) {
-                    this.notification.message = msg;
-                    this.notification.show = true;
-                    setTimeout(() => { this.notification.show = false; }, 3000);
-                }
-            }))
-        })
-    </script>
+      </div>
+      <footer class="modal-foot">
+        <button id="cancel" class="btn btn-muted">取消</button>
+        <button id="save" class="btn btn-primary">保存渠道</button>
+      </footer>
+    </section>
+  </div>
+  <div id="toast" class="toast hidden"></div>
+  <script src="/static/js/app.js"></script>
 </body>
 </html>
