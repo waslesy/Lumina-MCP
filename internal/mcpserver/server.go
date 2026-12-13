@@ -33,7 +33,14 @@ type ListAvailableModelsOutput struct {
 	Models []domain.Model `json:"models"`
 }
 
-func New(generator *generate.Service) http.Handler {
+func newServer(generator *generate.Service, mediaOrigin string) *mcp.Server {
+	resolveURL := func(ctx context.Context, value string) string {
+		origin := mediaOrigin
+		if origin == "" {
+			origin = httporigin.FromContext(ctx)
+		}
+		return httporigin.Resolve(origin, value)
+	}
 	server := mcp.NewServer(&mcp.Implementation{Name: "lumina-mcp", Version: "2.0.0"}, nil)
 	mcp.AddTool(server, &mcp.Tool{
 		Name:        "generate_image",
@@ -54,7 +61,7 @@ func New(generator *generate.Service) http.Handler {
 				Content: []mcp.Content{&mcp.TextContent{Text: "生成失败：" + err.Error()}},
 			}, nil, nil
 		}
-		result.URL = httporigin.Resolve(httporigin.FromContext(ctx), result.URL)
+		result.URL = resolveURL(ctx, result.URL)
 		text := fmt.Sprintf("### 创作完成\n\n![Lumina Creation](%s)\n\n- **Model**: `%s`\n- **Provider**: `%s`\n- **Size**: `%s`\n- [查看原图](%s)",
 			result.URL, result.Model, result.Provider, result.Size, result.URL)
 		return &mcp.CallToolResult{Content: []mcp.Content{&mcp.TextContent{Text: text}}}, nil, nil
@@ -83,12 +90,21 @@ func New(generator *generate.Service) http.Handler {
 		if err != nil {
 			return &mcp.CallToolResult{IsError: true, Content: []mcp.Content{&mcp.TextContent{Text: "生成失败：" + err.Error()}}}, nil, nil
 		}
-		result.URL = httporigin.Resolve(httporigin.FromContext(ctx), result.URL)
+		result.URL = resolveURL(ctx, result.URL)
 		text := fmt.Sprintf("### 创作完成\n\n![Pollinations Creation](%s)\n\n- **Model**: `%s`\n- **Provider**: `%s`\n- **Size**: `%s`\n- [查看原图](%s)",
 			result.URL, result.Model, result.Provider, result.Size, result.URL)
 		return &mcp.CallToolResult{Content: []mcp.Content{&mcp.TextContent{Text: text}}}, nil, nil
 	})
 
+	return server
+}
+
+func RunStdio(ctx context.Context, generator *generate.Service, mediaOrigin string) error {
+	return newServer(generator, mediaOrigin).Run(ctx, &mcp.StdioTransport{})
+}
+
+func New(generator *generate.Service) http.Handler {
+	server := newServer(generator, "")
 	handler := mcp.NewStreamableHTTPHandler(func(*http.Request) *mcp.Server { return server }, &mcp.StreamableHTTPOptions{
 		SessionTimeout: 30 * time.Minute,
 	})
