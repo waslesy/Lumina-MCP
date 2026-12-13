@@ -3,8 +3,10 @@ package main
 import (
 	"context"
 	"embed"
+	"flag"
 	"io/fs"
 	"log"
+	"net"
 	"net/http"
 	"os"
 	"os/signal"
@@ -23,6 +25,9 @@ import (
 var staticFiles embed.FS
 
 func main() {
+	stdio := flag.Bool("stdio", false, "serve MCP over standard input and output")
+	flag.Parse()
+
 	cfg, err := config.Load()
 	if err != nil {
 		log.Fatalf("load configuration: %v", err)
@@ -42,6 +47,14 @@ func main() {
 	}
 	defer db.Close()
 	generator := generate.New(db)
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+	if *stdio {
+		if err := runStdio(ctx, generator); err != nil && ctx.Err() == nil {
+			log.Fatalf("stdio server stopped: %v", err)
+		}
+		return
+	}
 	api := httpapi.New(db, generator, cfg.MasterKey)
 
 	mux := http.NewServeMux()
@@ -66,8 +79,6 @@ func main() {
 		WriteTimeout:      130 * time.Second,
 		IdleTimeout:       2 * time.Minute,
 	}
-	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
-	defer stop()
 	go func() {
 		<-ctx.Done()
 		shutdownCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
@@ -82,6 +93,30 @@ func main() {
 	if err := server.ListenAndServe(); err != nil && err != http.ErrServerClosed {
 		log.Fatalf("server stopped: %v", err)
 	}
+}
+
+func runStdio(ctx context.Context, generator *generate.Service) error {
+	listener, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		return err
+	}
+	defer listener.Close()
+	mux := http.NewServeMux()
+	mux.Handle("/media/", generator.MediaHandler())
+	server := &http.Server{
+		Handler:           securityHeaders(mux),
+		ReadHeaderTimeout: 10 * time.Second,
+		WriteTimeout:      130 * time.Second,
+		IdleTimeout:       2 * time.Minute,
+	}
+	defer server.Close()
+	go func() {
+		if err := server.Serve(listener); err != nil && err != http.ErrServerClosed {
+			log.Printf("stdio media server stopped: %v", err)
+		}
+	}()
+	origin := "http://" + listener.Addr().String()
+	return mcpserver.RunStdio(ctx, generator, origin)
 }
 
 func mcpStreamingHandler(next http.Handler) http.Handler {
