@@ -6,9 +6,9 @@ Lumina MCP 是一个本地运行的 AI 图片渠道管理与 MCP 网关。2.0 �
 
 ## 为什么改用 Go
 
-- 单个常驻进程，同时提供管理 API、静态页面与 MCP Streamable HTTP。
+- 默认单个常驻进程，同时提供管理 API、静态页面与 MCP Streamable HTTP；也可由客户端启动 STDIO 子进程。
 - 原生并发与较低运行开销，Windows 下可编译成单个 `.exe`。
-- 使用官方 Go MCP SDK，采用当前推荐的 Streamable HTTP 传输。
+- 使用官方 Go MCP SDK，支持 Streamable HTTP 与 STDIO 两种传输。
 - 前端改为本地静态资源，不依赖 Tailwind、Alpine 或任何 CDN。
 
 ## 快速开始
@@ -31,6 +31,8 @@ go run .
 
 ## MCP 客户端配置
 
+### Streamable HTTP（默认）
+
 服务器地址：
 
 ```text
@@ -43,7 +45,39 @@ http://127.0.0.1:26212/mcp
 Authorization: Bearer <你的 LUMINA_MCP_KEY>
 ```
 
-服务公开一个 `generate_image` 工具，参数包括 `prompt`、必填的 `model`，以及可选的 `provider_id` 和 `size`。调用 MCP 时还必须在 HTTP 请求头提供 `Authorization: Bearer <你的 LUMINA_MCP_KEY>`；Bearer 密钥不会作为工具参数传给模型。服务会自动选择已启用且匹配该模型的渠道。
+服务提供 `generate_image`、`list_available_models` 和 `pollinations_pip_get_generate_image` 三个工具。`generate_image` 参数包括 `prompt`、必填的 `model`，以及可选的 `provider_id` 和 `size`。使用 HTTP 传输时必须在请求头提供 `Authorization: Bearer <你的 LUMINA_MCP_KEY>`；Bearer 密钥不会作为工具参数传给模型。服务会自动选择已启用且匹配该模型的渠道。
+
+### STDIO（本地客户端）
+
+先构建程序，再由支持 STDIO 的 MCP 客户端启动：
+
+```bash
+go build -o lumina .
+./lumina --stdio
+```
+
+Windows 下使用 `lumina.exe --stdio`。客户端配置示例（替换为实际绝对路径）：
+
+```json
+{
+  "mcpServers": {
+    "lumina": {
+      "command": "/path/to/lumina",
+      "args": ["--stdio"],
+      "env": {
+        "LUMINA_ENV_FILE": "/path/to/.env",
+        "LUMINA_DB": "/path/to/lumina.db"
+      }
+    }
+  }
+}
+```
+
+STDIO 与 HTTP 注册相同的三个工具，直接读取本地 SQLite 配置，无需先启动 HTTP 服务，也无需传递 Bearer 密钥。请使用已有渠道配置的数据库绝对路径，避免客户端工作目录不同而打开空数据库。
+
+STDIO 模式仅在 `127.0.0.1` 的随机端口提供临时图片链接，不启动管理页面、OpenAI API 或 HTTP MCP 入口，不占用默认的 26212 端口。客户端需要能访问同一机器上的回环地址才能显示临时图片；上游直接返回的公网图片链接不受影响。临时缓存随 STDIO 子进程退出而失效。标准输出仅用于 MCP JSON-RPC 消息，日志写入标准错误。
+
+远程客户端继续使用 Streamable HTTP 和原有 Bearer 认证。
 
 ## 可用渠道
 
